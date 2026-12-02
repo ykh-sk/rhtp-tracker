@@ -236,6 +236,7 @@ function facilityPopupHtml(p, match) {
       ${parentLine}
       ${phoneDigits ? `<div><a href="tel:${esc(phoneDigits)}">${esc(p.phone)}</a></div>` : ""}
       ${geoCaveat ? `<div class="hs-popup-caution">${esc(geoCaveat)}</div>` : ""}
+      ${typeof fitPopupHtml === "function" ? fitPopupHtml(p.id) : ""}
     </div>
   `;
 }
@@ -289,7 +290,8 @@ async function ensureFacilitiesLoaded() {
         weight: 1.5,
         fillColor: `var(${facilityOwnerColorVar(p.ownership)})`,
         fillOpacity: 0.88,
-      }).bindPopup(facilityPopupHtml(p, match), HS_POPUP_OPTIONS);
+      }).bindPopup(() => facilityPopupHtml(p, match), HS_POPUP_OPTIONS);
+      marker.ccn = p.id;
       marker.companyKey = match ? match.company : "unmatched";
       marker.stateName = STATE_ABBR[p.state] || "";
       return marker;
@@ -313,7 +315,8 @@ function applyFacilityFilter() {
   hsFacilityLayer.clearLayers();
   const filtered = hsAllFacilityMarkers.filter(m =>
     (hsCompanyFilter === "all" || m.companyKey === hsCompanyFilter) &&
-    (hsFilters.state === "all" || m.stateName === hsFilters.state));
+    (hsFilters.state === "all" || m.stateName === hsFilters.state) &&
+    (typeof fitMatches !== "function" || fitMatches(m.ccn)));
   if (typeof hsFacilityLayer.addLayers === "function") {
     hsFacilityLayer.addLayers(filtered); // markercluster's bulk-add — much faster than adding one at a time
   } else {

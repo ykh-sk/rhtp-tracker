@@ -661,7 +661,47 @@ const TG_SEGMENTS = {
 };
 const TG_EVIDENCE = { A: "Accredited/certified", S: "Service listed", N: "Not found", "?": "Unverified" };
 const TG_RPM = { H: "Hospital-level program", Y: "System-level program", T: "Telehealth only", N: "Not found", "?": "Unverified" };
-const TG_PROGRAMS = [["v_oncology", "Oncology"], ["v_obesity", "Obesity"], ["v_diabetes", "Diabetes"], ["v_orthopedics", "Ortho"], ["v_aging", "Aging"]];
+// "PrimeFocus Fit": the five condition areas we screen hospitals for. Evidence exists only for
+// hand-checked hospitals (A = accredited/certified, S = service listed); absence is never "none".
+const TG_PROGRAMS = [["v_oncology", "Oncology"], ["v_obesity", "Obesity"], ["v_diabetes", "Diabetes"], ["v_orthopedics", "Orthopedics"], ["v_aging", "Aging / frailty"]];
+const FIT_FILTER = { condition: "all", basis: "any" }; // basis: "acc" = accredited only, "any" = accredited or listed
+let FIT_BY_CCN = {};
+
+function fitHas(h, key, basis) {
+  if (!h || !h.verified) return false;
+  return basis === "acc" ? h[key] === "A" : (h[key] === "A" || h[key] === "S");
+}
+// Used by the map's hospital layer: true when no Fit filter is on, or the hospital has evidence.
+function fitMatches(ccn) {
+  if (FIT_FILTER.condition === "all") return true;
+  return fitHas(FIT_BY_CCN[ccn], FIT_FILTER.condition, FIT_FILTER.basis);
+}
+function fitPopupHtml(ccn) {
+  const h = FIT_BY_CCN[ccn];
+  if (!BD_AUTH.authed || !h) return "";
+  if (!h.verified) return `<div class="bd-sub">PrimeFocus Fit: not checked yet</div>`;
+  const rows = TG_PROGRAMS.map(([k, l]) => `${l}: ${TG_EVIDENCE[h[k]] || "?"}`).join("<br>");
+  return `<div class="hs-popup-fit"><strong>PrimeFocus Fit</strong> (hand-checked)<br>${rows}</div>`;
+}
+function fitSync() {
+  const row = document.getElementById("hs-fit-row");
+  if (!row) return;
+  row.hidden = !BD_AUTH.authed;
+  if (!BD_AUTH.authed) { FIT_FILTER.condition = "all"; FIT_FILTER.basis = "any"; FIT_BY_CCN = {}; }
+  else { FIT_BY_CCN = {}; BD_TARGETS.forEach(h => { FIT_BY_CCN[h.ccn] = h; }); }
+  const checked = BD_TARGETS.filter(h => h.verified);
+  const count = (k, b) => checked.filter(h => fitHas(h, k, b)).length;
+  const optLabel = (k, l) => `${l} (${count(k, FIT_FILTER.basis)})`;
+  fillSelect("hs-fit-condition", [["all", "All hospitals"], ...TG_PROGRAMS.map(([k, l]) => [k, optLabel(k, l)])], FIT_FILTER.condition);
+  fillSelect("hs-fit-basis", [["any", "Accredited or service listed"], ["acc", "Accredited / certified only"]], FIT_FILTER.basis);
+  const note = document.getElementById("hs-fit-note");
+  if (note) {
+    note.textContent = BD_TARGETS.length
+      ? `Evidence exists only for ${checked.length} hand-checked non-profit hospitals (of ${BD_TARGETS.length.toLocaleString()}). A hospital missing here is unchecked, not "none".`
+      : "";
+  }
+  if (typeof applyFacilityFilter === "function") applyFacilityFilter();
+}
 const tgFilters = { segment: "A", state: "all", type: "all", check: "all", program: "all", q: "" };
 let tgLimit = 200;
 
@@ -720,7 +760,7 @@ function renderTargetsTable() {
     (rows.length > tgLimit ? ` — showing the first ${tgLimit}` : "");
   wrap.innerHTML = `
     <table class="bd-table">
-      <thead><tr><th>Hospital</th><th>Beds</th><th>Seg.</th><th>System</th><th>Programs (hand-checked) &amp; Medicare activity</th><th>Remote monitoring</th><th>Notes</th></tr></thead>
+      <thead><tr><th>Hospital</th><th>Beds</th><th>Seg.</th><th>System</th><th>PrimeFocus Fit (hand-checked) &amp; Medicare activity</th><th>Remote monitoring</th><th>Notes</th></tr></thead>
       <tbody>${rows.slice(0, tgLimit).map(tgRowHtml).join("") || `<tr><td colspan="7" class="bd-empty">No hospitals match.</td></tr>`}</tbody>
     </table>
     ${rows.length > tgLimit ? `<p class="cal-caption"><button type="button" class="hs-compare-btn" id="tg-more">Show 200 more</button></p>` : ""}`;
@@ -756,7 +796,7 @@ function renderTargetsPanel() {
       <select id="tg-state" aria-label="State">${opt([["all", "All states"], ...states.map(s => [s, s])], tgFilters.state)}</select>
       <select id="tg-type" aria-label="Hospital type">${opt([["all", "Acute + critical access"], ["Acute care", "Acute care"], ["Critical access", "Critical access"]], tgFilters.type)}</select>
       <select id="tg-check" aria-label="Verification">${opt([["all", "Any verification state"], ["verified", "Hand-checked only"], ["rpm", "Remote monitoring found (checked)"], ["norpm", "No remote monitoring found (checked)"]], tgFilters.check)}</select>
-      <select id="tg-program" aria-label="Program">${opt([["all", "Any program"], ...TG_PROGRAMS.map(([k, l]) => [k, l + " evidence (checked)"])], tgFilters.program)}</select>
+      <select id="tg-program" aria-label="Program">${opt([["all", "PrimeFocus Fit: any condition"], ...TG_PROGRAMS.map(([k, l]) => [k, "PrimeFocus Fit: " + l + " (checked)"])], tgFilters.program)}</select>
       <input type="search" id="tg-search" placeholder="Search hospital, city or system…" value="${escAttr(tgFilters.q)}" aria-label="Search hospitals">
       <button type="button" class="hs-compare-btn" id="tg-csv">Download filtered CSV</button>
     </div>
@@ -994,6 +1034,7 @@ function syncHsControls() {
   document.querySelectorAll("#hs-color-toggle button").forEach(b => b.classList.toggle("active", b.dataset.color === hsColorMode));
   document.getElementById("hs-outreach-tab").hidden = !BD_AUTH.authed;
   document.getElementById("hs-targets-tab").hidden = !BD_AUTH.authed;
+  fitSync();
   const signin = document.getElementById("team-signin");
   signin.hidden = !BD_AUTH.configured;
   signin.textContent = BD_AUTH.authed ? "Sign out" : "Team sign-in";
@@ -1062,6 +1103,8 @@ function wireHsBdControls() {
     if (hsFilters.state !== "all") zoomToState(stateNameToAbbr(hsFilters.state));
   });
 
+  document.getElementById("hs-fit-condition").addEventListener("change", e => { FIT_FILTER.condition = e.target.value; fitSync(); });
+  document.getElementById("hs-fit-basis").addEventListener("change", e => { FIT_FILTER.basis = e.target.value; fitSync(); });
   document.getElementById("hs-color-toggle").addEventListener("click", e => {
     const btn = e.target.closest("button[data-color]");
     if (!btn) return;
