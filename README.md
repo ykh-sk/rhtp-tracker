@@ -214,6 +214,12 @@ missed: named awards, solicitation deadlines, a few corrections). It is merged a
 state's stage, so sub-program solicitations carry the state's current stage. Year 2 award amounts (CMS table
 of Nov 9) are not modeled; the award table is FY26.
 
+`app/dec_pass_data.py` is the Dec 2 sweep (Nov 10 - Dec 2, 2026): CMS's Nov 9 Year 2 award table appears as
+a timeline row per state (the award table itself stays FY26), plus new solicitations and deadlines, named
+awards, state announcements and a few federal items (a congressional oversight letter, the Nov 30
+revised-budget deadline). Some rows are 'unverified' where the primary page could not be opened; each says
+why. Rows dated 2026-12-02 come from undated pages.
+
 This site gets re-checked and edited roughly every couple of days. Two different kinds of "update"
 need different handling:
 

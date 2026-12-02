@@ -916,3 +916,19 @@ for _award in AWARDS:
     _award.update(AWARD_OVERRIDES.get(_award["state"], {}))
 for _state in TOUCHED_STATES:
     STATE_OVERVIEW[_state]["updated_at"] = "2026-11-10"
+
+# --- Dec 2 follow-up sweep (Nov 10 - Dec 2 developments, plus CMS's Nov 9 Year 2 table) ---
+# See app/dec_pass_data.py for the rows and the rules they follow.
+from dec_pass_data import (  # noqa: E402
+    STATUS_EVENTS_ADD as DEC_STATUS_EVENTS_ADD, DEADLINES_ADD as DEC_DEADLINES_ADD,
+    COMMENTARY_ADD as DEC_COMMENTARY_ADD, CHANGELOG_ADD as DEC_CHANGELOG_ADD,
+    FEDERAL_MILESTONES_ADD as DEC_FEDERAL_MILESTONES_ADD, TOUCHED_STATES as DEC_TOUCHED_STATES,
+)
+
+STATUS_EVENTS.extend(DEC_STATUS_EVENTS_ADD)
+DEADLINES.extend(DEC_DEADLINES_ADD)
+COMMENTARY.extend(DEC_COMMENTARY_ADD)
+STATE_CHANGELOG.extend(DEC_CHANGELOG_ADD)
+FEDERAL_MILESTONES.extend(DEC_FEDERAL_MILESTONES_ADD)
+for _state in DEC_TOUCHED_STATES:
+    STATE_OVERVIEW[_state]["updated_at"] = "2026-12-02"
