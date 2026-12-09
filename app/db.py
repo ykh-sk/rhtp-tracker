@@ -304,6 +304,18 @@ CREATE TABLE IF NOT EXISTS bd_target_hospitals (
     flags TEXT
 );
 
+-- Private BD data layers (e.g. "jami": competitor customers, "annie": a teammate's PfH target list with contacts).
+-- One row per layer; payload is {"source": ..., "items": [...]}. Written only through the password-gated
+-- PUT /api/bd/layers/<key> (the Outreach tab's "Data layers" import) or by seed.py from app/bd_layers.json,
+-- which is NOT committed (this repository is public). Never cleared by seed.py. main.py also runs
+-- BD_LAYERS_DDL on first use, so a deploy works before anyone re-seeds.
+CREATE TABLE IF NOT EXISTS bd_layers (
+    layer_key TEXT PRIMARY KEY,
+    source TEXT NOT NULL DEFAULT '',
+    payload JSONB NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- Failed BD logins, kept only to throttle guessing (per client IP, short window). Not seed data.
 CREATE TABLE IF NOT EXISTS bd_login_failures (
     ip TEXT NOT NULL,
