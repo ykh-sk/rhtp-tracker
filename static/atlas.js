@@ -123,8 +123,16 @@ function renderOperatorLayer() {
   hsOperatorLayer.clearLayers();
   if (!hsShowOperators) return;
   currentFilteredSystems().forEach(sys => {
+    if (!Number.isFinite(sys.plotLat) || !Number.isFinite(sys.plotLon)) return; // e.g. a BD-list entry outside the U.S.
     const tier = systemTier(sys);
     const sized = tier !== "unsized";
+    // Private BD layers (signed-in only): one colored ring per list the system is on.
+    layerMemberships(sys).forEach(([k]) => {
+      L.circleMarker([sys.plotLat, sys.plotLon], {
+        radius: (sized ? tierRadius(tier) : 7) + BD_LAYER_META[k].ringPad,
+        color: BD_LAYER_META[k].color, weight: 2, fill: false, interactive: false, pane: "operators",
+      }).addTo(hsOperatorLayer);
+    });
     L.circleMarker([sys.plotLat, sys.plotLon], {
       radius: sized ? tierRadius(tier) : 7,
       color: sized ? "var(--surface)" : "var(--ink)",

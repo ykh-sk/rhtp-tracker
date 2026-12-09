@@ -26,6 +26,7 @@ except ImportError:
     INITIAL_OUTREACH, INITIAL_STATE_NOTES = [], {}
 
 BD_TARGETS_PATH = Path(__file__).resolve().parent / "bd_targets.json"  # private, gitignored — see db.py
+BD_LAYERS_PATH = Path(__file__).resolve().parent / "bd_layers.json"  # private, gitignored — see db.py
 CMS_HOSPITALS_PATH = Path(__file__).resolve().parent / "data" / "cms_hospitals.json"
 CMS_DATASET_MODIFIED = "2026-07-22"  # data.cms.gov's own stated "modified" date for this dataset
 CMS_GEOCODED_AT = "2026-09-21"  # when this project last fetched + geocoded it
@@ -223,6 +224,22 @@ def seed():
         print(f"Loaded {len(targets)} private target hospitals.")
     else:
         print("No app/bd_targets.json here: bd_target_hospitals left as it is.")
+
+    # Private BD data layers (JAMI, Annie, ...): upserted only when the local (gitignored) file exists. A layer
+    # missing from the file is left as it is, so a teammate's later import through the Outreach tab survives.
+    layers = json.loads(BD_LAYERS_PATH.read_text()) if BD_LAYERS_PATH.exists() else None
+    if layers is not None:
+        for key, layer in layers.items():
+            execute(
+                conn,
+                """INSERT INTO bd_layers (layer_key, source, payload) VALUES (%(k)s, %(s)s, %(p)s)
+                   ON CONFLICT (layer_key) DO UPDATE SET source = EXCLUDED.source, payload = EXCLUDED.payload, updated_at = now()""",
+                {"k": key, "s": layer.get("source", ""), "p": json.dumps(layer)},
+            )
+        summary = ", ".join(f"{k} ({len(v.get('items', []))})" for k, v in layers.items())
+        print(f"Loaded private BD layers: {summary}.")
+    else:
+        print("No app/bd_layers.json here: bd_layers left as it is.")
 
     conn.commit()
     conn.close()

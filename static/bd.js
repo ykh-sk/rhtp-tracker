@@ -62,6 +62,7 @@ const BD_TYPES = {
 const BD_NONSYSTEM_CATEGORIES = new Set(["network", "association", "tribal", "university"]);
 const BD_PROVIDER_CATEGORIES = new Set(["fqhc", "homehealth", "hospital"]);
 function entityType(sys) {
+  if (sys.layerOnly) return "layer";
   if (sys.profile && BD_NONSYSTEM_CATEGORIES.has(sys.profile.category)) return "nonsystem";
   if (sys.profile && BD_PROVIDER_CATEGORIES.has(sys.profile.category)) return "provider";
   if (sys.op) return "operator";
@@ -233,7 +234,7 @@ function currentFilteredSystems(ignoreStatus) {
     if (hsFilters.rhtp !== "all" && sys.rhtpBucket !== hsFilters.rhtp) return false;
     if (hsFilters.state !== "all" && sys.state !== hsFilters.state) return false;
     if (hsFilters.source !== "all" && sys.type !== hsFilters.source) return false;
-    if (hsFilters.q && !(sys.name + " " + sys.city).toLowerCase().includes(hsFilters.q)) return false;
+    if (hsFilters.q && !systemMatchesSearch(sys, hsFilters.q)) return false;
     if (!ignoreStatus && hsFilters.status !== "all" && BD_AUTH.authed && systemStatus(sys.key) !== hsFilters.status) return false;
     return true;
   });
@@ -332,6 +333,7 @@ function systemPopupHtml(sys) {
     parts.push(`<div>${esc(p.note)}</div>`);
     parts.push(`<div class="hs-popup-caution">Unverified profile — category, strategy signals and note have no per-row source.</div>`);
   }
+  parts.push(layerBoxesHtml(sys, true));
   parts.push(rhtpLineHtml(sys));
   if (h) {
     parts.push(`<div class="hs-popup-meta">Verified ${esc(h.verified_at || "date unknown")}</div>`);
@@ -359,7 +361,7 @@ function systemCardHtml(sys) {
   const rhtpPill = r && r.stage
     ? `<span class="bd-chip bd-chip-rhtp" title="RHTP stage of the HQ state — a possible tailwind, not a requirement">RHTP · ${esc(r.state)} · ${esc(titleCase(r.stage))}</span>`
     : "";
-  const where = h ? `${esc(h.hq_city)}, ${esc(h.hq_state)}` : p ? esc(p.hq_place) : `${esc(a.city)}, ${esc(a.state)}`;
+  const where = h ? `${esc(h.hq_city)}, ${esc(h.hq_state)}` : p ? esc(p.hq_place) : a ? `${esc(a.city)}, ${esc(a.state)}` : esc([sys.city, sys.state].filter(Boolean).join(", "));
   return `
     <div class="hs-card" id="hs-row-${escAttr(sys.key)}">
       <div class="hs-card-head">
@@ -378,8 +380,9 @@ function systemCardHtml(sys) {
         <span class="bd-chip bd-chip-type" title="${escAttr(BD_TYPES[sys.type].hint)}">${esc(BD_TYPES[sys.type].label)}</span>
         ${sys.partOf ? `<span class="bd-chip">Part of ${esc(sys.partOf)}</span>` : ""}
         ${a && (h || p) ? `<span class="bd-chip" title="Also found in AHRQ's 2023 Compendium (${esc(sys.ahrqMatch || "exact")} match)">also in AHRQ</span>` : ""}
-        ${p ? profileChipsHtml(sys) : ""}${rhtpPill}
+        ${p ? profileChipsHtml(sys) : ""}${rhtpPill}${layerChipsHtml(sys)}
       </div>
+      ${layerBoxesHtml(sys, true)}
       ${sys.ahrqAlso ? `<p class="hs-notes">${ahrqAlsoHtml(sys)}</p>` : ""}
       ${h && h.notes ? `<p class="hs-notes">${esc(h.notes)}</p>` : ""}
       ${p ? `<p class="hs-notes bd-unverified">${esc(p.note)} <span class="caution-tag">Unverified profile</span></p>` : ""}
@@ -443,7 +446,7 @@ async function refreshBdSession() {
   try {
     const s = await bdFetch("/api/bd/session");
     if (s.ok && s.data) BD_AUTH = { configured: !!s.data.configured, authed: !!s.data.authed };
-    if (BD_AUTH.authed) { await loadOutreach(); await loadStateNotes(); await loadTargets(); }
+    if (BD_AUTH.authed) { await loadOutreach(); await loadStateNotes(); await loadTargets(); await loadLayers(); }
   } catch { /* leave locked */ }
   syncHsControls();
   refreshHsAll();
@@ -504,6 +507,7 @@ async function bdLogin(username, password) {
   await loadOutreach();
   await loadStateNotes();
   await loadTargets();
+  await loadLayers();
   return null;
 }
 
@@ -513,6 +517,7 @@ async function bdLogout() {
   BD_OUTREACH = {};
   BD_STATE_NOTES = {};
   BD_TARGETS = [];
+  clearLayers();
   if (hsColorMode === "status") hsColorMode = "ownership";
   hsFilters.status = "all";
 }
@@ -580,7 +585,7 @@ function bdRowHtml(sys) {
   const opts = BD_STATUS_ORDER.map(k => `<option value="${k}"${rec.status === k ? " selected" : ""}>${esc(BD_STATUSES[k].label)}</option>`).join("");
   return `
     <tr data-bd-row="${escAttr(sys.key)}">
-      <td class="bd-col-name"><strong>${esc(sys.name)}</strong><div class="bd-sub">${esc(BD_TYPES[sys.type].label)} · ${esc(cat)}${sys.op ? ` · ${sys.op.hospital_count} hospitals` : sys.ahrq ? ` · ${fmtN(sys.ahrq.hospitals)} hospitals (AHRQ)` : " · unsized"}</div></td>
+      <td class="bd-col-name"><strong>${esc(sys.name)}</strong><div class="bd-sub">${esc(BD_TYPES[sys.type].label)} · ${esc(cat)}${sys.op ? ` · ${sys.op.hospital_count} hospitals` : sys.ahrq ? ` · ${fmtN(sys.ahrq.hospitals)} hospitals (AHRQ)` : " · unsized"}${layerChipsHtml(sys) ? " " + layerChipsHtml(sys) : ""}</div></td>
       <td>${esc(sys.state)}</td>
       <td><select data-bd-field="status" data-bd-key="${escAttr(sys.key)}">${opts}</select></td>
       <td><input type="text" maxlength="120" data-bd-field="owner" data-bd-key="${escAttr(sys.key)}" value="${escAttr(rec.owner)}" placeholder="Who owns this"></td>
@@ -630,6 +635,7 @@ function renderOutreachPanel() {
   el.innerHTML = `
     <p class="cal-caption">Anything not logged here is "Not contacted". Edits save automatically and are shared with everyone who has the password. Use the filters and status buttons above (for example State → West Virginia) to narrow the list.</p>
     <p class="cal-caption" id="bd-count"></p>
+    <div id="bd-layers-panel"></div>
     <details class="bd-state-notes" open>
       <summary>State notes</summary>
       <div id="bd-state-notes-body"></div>
@@ -640,6 +646,7 @@ function renderOutreachPanel() {
     </div>
     <div class="bd-table-wrap" id="bd-table-wrap"></div>`;
   renderStateNotes();
+  renderLayersPanel();
   renderBdTable();
 }
 
@@ -977,7 +984,10 @@ function syncHsControls() {
   fillSelect("hs-strategy-filter", [["all", "Any signal"], ...Object.keys(BD_STRATEGY_TAGS).map(k => [k, BD_STRATEGY_TAGS[k]])], hsFilters.strategy);
   fillSelect("hs-rhtp-filter", [["all", "Any (RHTP optional)"], ["money", BD_RHTP_LABELS.money], ["early", BD_RHTP_LABELS.early], ["none", BD_RHTP_LABELS.none]], hsFilters.rhtp);
   fillSelect("hs-state-filter", [["all", "All states"], ...Object.keys(STATE_ABBR).map(a => [STATE_ABBR[a], STATE_ABBR[a]])], hsFilters.state);
-  fillSelect("hs-source-filter", [["all", "All types"], ...Object.keys(BD_TYPES).map(k => [k, BD_TYPES[k].label])], hsFilters.source);
+  fillSelect("hs-source-filter", [["all", "All types"], ...Object.keys(BD_TYPES).filter(k => k !== "layer" || BD_AUTH.authed).map(k => [k, BD_TYPES[k].label])], hsFilters.source);
+  const search = document.getElementById("hs-search");
+  if (search) search.placeholder = BD_AUTH.authed && Object.keys(BD_LAYERS).length
+    ? `Find a system or city… (or type ${Object.keys(BD_LAYERS).join(" / ")})` : "Find a system or city…";
   document.querySelectorAll("#hs-tier-toggle button").forEach(b => b.classList.toggle("active", b.dataset.tier === hsTierFilter));
   document.querySelectorAll("#hs-ownership-toggle button").forEach(b => b.classList.toggle("active", b.dataset.ownership === hsOwnershipFilter));
   document.getElementById("hs-color-status-btn").hidden = !BD_AUTH.authed;

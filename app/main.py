@@ -1,7 +1,9 @@
 import functools
 import hashlib
 import hmac
+import json
 import os
+import re
 import time
 from pathlib import Path
 
@@ -484,6 +486,7 @@ def bd_outreach_put(key):
             {"m": list(AHRQ_MERGED)},
         )
     }
+    valid_keys |= _bd_layer_item_keys(conn)
     if key not in valid_keys:
         conn.close()
         return _bd_json({"error": "Unknown system."}, 404)
@@ -548,6 +551,113 @@ def bd_state_notes_put(abbr):
     conn.close()
     row["updated_at"] = row["updated_at"].isoformat()
     return _bd_json(row)
+
+
+# ---- BD data layers (private lists overlaid on the Atlas, e.g. JAMI competitor customers) ----
+# Each layer is one JSON document: {"source": "...", "items": [...]}. An item either points at an existing
+# Atlas entry ("bdKey": the same key the Outreach tab uses) or stands on its own ("key": "<layer>-<slug>",
+# with optional lat/lon so it gets a pin). The data never enters the repository (it's public); it lives
+# only in the database and is served only to a signed-in team member.
+
+BD_LAYER_KEYS = ("jami", "annie")
+BD_LAYER_MAX_ITEMS = 3000
+BD_LAYER_MAX_BYTES = 2_000_000
+_KEY_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,120}$")
+BD_LAYERS_DDL = """CREATE TABLE IF NOT EXISTS bd_layers (
+    layer_key TEXT PRIMARY KEY,
+    source TEXT NOT NULL DEFAULT '',
+    payload JSONB NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+)"""
+
+
+def _ensure_bd_layers(conn):
+    # The table was added after launch; creating it on first use means a deploy works before a re-seed.
+    execute(conn, BD_LAYERS_DDL)
+    conn.commit()
+
+
+def _bd_layer_item_keys(conn):
+    _ensure_bd_layers(conn)
+    keys = set()
+    for r in query(conn, "SELECT payload FROM bd_layers"):
+        payload = r["payload"] if isinstance(r["payload"], dict) else json.loads(r["payload"])
+        keys |= {it["key"] for it in payload.get("items", []) if isinstance(it, dict) and isinstance(it.get("key"), str)}
+    return keys
+
+
+def _validate_layer(payload):
+    if not isinstance(payload, dict):
+        return "Body must be a JSON object with \"items\"."
+    items = payload.get("items")
+    if not isinstance(items, list) or not items:
+        return "\"items\" must be a non-empty list."
+    if len(items) > BD_LAYER_MAX_ITEMS:
+        return f"At most {BD_LAYER_MAX_ITEMS} items."
+    if not isinstance(payload.get("source", ""), str) or len(payload.get("source", "")) > 300:
+        return "\"source\" must be text of at most 300 characters."
+    seen = set()
+    for i, it in enumerate(items):
+        if not isinstance(it, dict):
+            return f"Item {i + 1} is not an object."
+        name = it.get("name")
+        if not isinstance(name, str) or not name.strip() or len(name) > 300:
+            return f"Item {i + 1} needs a \"name\" (text, at most 300 characters)."
+        ref = it.get("bdKey") or it.get("key")
+        if not isinstance(ref, str) or not _KEY_RE.match(ref):
+            return f"Item {i + 1} ({name}) needs a \"bdKey\" (an Atlas entry) or a \"key\" (lowercase letters, digits, hyphens)."
+        if "lat" in it or "lon" in it:
+            if not all(isinstance(it.get(c), (int, float)) for c in ("lat", "lon")):
+                return f"Item {i + 1} ({name}): lat and lon must both be numbers."
+        if it.get("key"):
+            if it["key"] in seen:
+                return f"Item {i + 1} ({name}): key \"{it['key']}\" is used twice."
+            seen.add(it["key"])
+    return None
+
+
+@app.route("/api/bd/layers")
+@bd_required
+def bd_layers_list():
+    conn = get_connection()
+    _ensure_bd_layers(conn)
+    rows = rows_to_dicts(query(conn, "SELECT layer_key, source, payload, updated_at FROM bd_layers ORDER BY layer_key"))
+    conn.close()
+    out = []
+    for r in rows:
+        payload = r["payload"] if isinstance(r["payload"], dict) else json.loads(r["payload"])
+        out.append({"key": r["layer_key"], "source": r["source"], "updated_at": r["updated_at"].isoformat(),
+                    "items": payload.get("items", [])})
+    return _bd_json(out)
+
+
+@app.route("/api/bd/layers/<key>", methods=["PUT"])
+@bd_required
+def bd_layers_put(key):
+    # Replaces the whole layer. JSON-only body is the CSRF guard, as for the outreach routes.
+    if key not in BD_LAYER_KEYS:
+        return _bd_json({"error": f"Unknown layer. Known layers: {', '.join(BD_LAYER_KEYS)}."}, 404)
+    if not request.is_json:
+        return _bd_json({"error": "Send application/json."}, 415)
+    if (request.content_length or 0) > BD_LAYER_MAX_BYTES:
+        return _bd_json({"error": f"File too large (limit {BD_LAYER_MAX_BYTES // 1_000_000} MB)."}, 413)
+    payload = request.get_json(silent=True)
+    problem = _validate_layer(payload)
+    if problem:
+        return _bd_json({"error": problem}, 400)
+    doc = {"source": payload.get("source", ""), "items": payload["items"]}
+    conn = get_connection()
+    _ensure_bd_layers(conn)
+    execute(
+        conn,
+        """INSERT INTO bd_layers (layer_key, source, payload) VALUES (%(k)s, %(s)s, %(p)s)
+           ON CONFLICT (layer_key) DO UPDATE SET source = EXCLUDED.source, payload = EXCLUDED.payload, updated_at = now()""",
+        {"k": key, "s": doc["source"], "p": json.dumps(doc)},
+    )
+    row = rows_to_dicts(query(conn, "SELECT updated_at FROM bd_layers WHERE layer_key = %(k)s", {"k": key}))[0]
+    conn.commit()
+    conn.close()
+    return _bd_json({"key": key, "count": len(doc["items"]), "updated_at": row["updated_at"].isoformat()})
 
 
 if __name__ == "__main__":

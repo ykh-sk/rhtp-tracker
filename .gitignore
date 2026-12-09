@@ -10,3 +10,5 @@ rhtp.db
 app/bd_initial_data.py
 # Private target-hospital list (generated; loaded into the DB by seed.py)
 app/bd_targets.json
+# Private BD data layers (JAMI competitor customers, Annie's target list + contacts) — loaded by seed.py
+app/bd_layers.json

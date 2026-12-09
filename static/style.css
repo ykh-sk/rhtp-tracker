@@ -2093,3 +2093,17 @@ body.atlas { --accent: #4a4fb0; --accent-soft: #eaeaf7; --radar-green: #2e6e5e; 
 .bd-state-add { display: flex; gap: 8px; margin-top: 8px; }
 .bd-state-add select { font-family: "IBM Plex Mono", monospace; font-size: 11.5px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; color: var(--ink); }
 @media (max-width: 640px) { .bd-state-note { grid-template-columns: 1fr; } }
+
+/* Private BD data layers (JAMI / Annie) — only rendered for a signed-in team member. */
+.bd-chip-layer { color: var(--chip); border-color: var(--chip); background: transparent; font-weight: 700; }
+.bd-layer-box { border: 1px solid var(--chip); border-left-width: 4px; border-radius: 8px; padding: 8px 10px; margin: 8px 0; font-size: 12.5px; }
+.bd-layer-title { color: var(--chip); font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 6px; }
+.bd-layer-box dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 10px; margin: 0 0 6px; }
+.bd-layer-box dt { color: var(--muted); }
+.bd-layer-box dd { margin: 0; overflow-wrap: anywhere; }
+.bd-layer-contacts summary { cursor: pointer; font-weight: 600; margin: 4px 0; }
+.bd-layer-contact { padding: 5px 0; border-top: 1px dashed var(--border, rgba(0,0,0,.15)); }
+.bd-layer-resp { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.bd-layer-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 6px 0; }
+.bd-layer-import { cursor: pointer; }
+.hs-popup .bd-layer-box { max-height: 260px; overflow-y: auto; }
