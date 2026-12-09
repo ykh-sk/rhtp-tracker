@@ -84,8 +84,9 @@ function layerFromQuery(q) {
 function systemMatchesSearch(sys, q) {
   const lq = layerFromQuery(q);
   if (lq) {
-    if (!BD_LAYERS[lq.key].byKey[sys.key]) return false;
-    return !lq.rest || (sys.name + " " + sys.city).toLowerCase().includes(lq.rest);
+    const it = BD_LAYERS[lq.key].byKey[sys.key];
+    if (!it) return false;
+    return !lq.rest || (sys.name + " " + sys.city + " " + (it.name || "")).toLowerCase().includes(lq.rest);
   }
   return (sys.name + " " + sys.city).toLowerCase().includes(q);
 }
