@@ -1124,7 +1124,8 @@ function wireHsBdControls() {
     e.preventDefault();
     const err = await bdLogin(document.getElementById("bd-username").value, document.getElementById("bd-password").value);
     if (err) { document.getElementById("bd-login-error").textContent = err; return; }
-    closeBdModal(); syncHsControls(); refreshHsAll(); setHsView("outreach");
+    // Stay on the map after signing in (the private layers show there as rings); Outreach is one click away.
+    closeBdModal(); syncHsControls(); setHsView("map"); refreshHsAll();
   });
   const tg = document.getElementById("hs-targets");
   const tgKey = { "tg-segment": "segment", "tg-state": "state", "tg-type": "type", "tg-check": "check", "tg-program": "program" };
