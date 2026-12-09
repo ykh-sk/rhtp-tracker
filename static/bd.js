@@ -399,7 +399,7 @@ function renderSystemCards(list) {
   const shown = sorted.slice(0, hsCardLimit);
   const more = sorted.length - shown.length;
   document.getElementById("hs-list").innerHTML = (shown.map(systemCardHtml).join("")
-    || `<p style="text-align:center; color:var(--muted); padding:24px 0;">No systems match these filters.</p>`)
+    || `<p style="text-align:center; color:var(--muted); padding:24px 0;">${emptyLayerHint(hsFilters.q) || "No systems match these filters."}</p>`)
     + (more > 0 ? `<button type="button" class="hs-compare-btn hs-more-btn" id="hs-more-btn">Show ${Math.min(60, more)} more (${more.toLocaleString()} not shown)</button>` : "");
 }
 

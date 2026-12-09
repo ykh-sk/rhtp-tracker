@@ -81,6 +81,16 @@ function layerFromQuery(q) {
   return m && BD_LAYERS[m[1]] ? { key: m[1], rest: m[2] } : null;
 }
 
+// When the search names a layer that has no data yet, say so instead of a bare "no match".
+function emptyLayerHint(q) {
+  const m = /^([a-z]+)\b/.exec(q || "");
+  if (!m || !BD_LAYER_META[m[1]] || BD_LAYERS[m[1]]) return "";
+  const label = BD_LAYER_META[m[1]].label;
+  return BD_AUTH.authed
+    ? `The ${label} list hasn't been imported yet: Outreach tab → Data layers → Import JSON.`
+    : `${label} is a private list: sign in (Team sign-in) to search it.`;
+}
+
 function systemMatchesSearch(sys, q) {
   const lq = layerFromQuery(q);
   if (lq) {
