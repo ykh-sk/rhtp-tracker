@@ -2046,14 +2046,16 @@ button.bd-status-pill.selected { outline: 2px solid var(--ink); outline-offset: 
 
 .hs-search {
   font-family: "IBM Plex Mono", monospace;
-  font-size: 11.5px;
+  font-size: 13px;
   color: var(--ink);
   background: var(--surface-2);
-  border: 1px solid var(--border);
+  border: 1.5px solid var(--accent);
   border-radius: 8px;
-  padding: 7px 10px;
-  min-width: 200px;
+  padding: 8px 10px;
+  min-width: 280px;
 }
+.hs-search-wrap { flex: 1 1 280px; }
+.hs-search-wrap .hs-search { width: 100%; }
 .hs-more-btn { align-self: center; margin: 6px 0 2px; }
 
 /* ---- Health Systems Atlas: a separate page with its own identity (indigo), linked to the Radar (green) ---- */
