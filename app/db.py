@@ -360,5 +360,7 @@ def execute(conn, sql, params=None):
 
 
 def execute_many(conn, sql, param_list):
+    # executemany() sends one row per network round trip, which took long enough over a distant
+    # connection for seed.py to time out. execute_batch() sends many statements per round trip.
     cur = conn.cursor()
-    cur.executemany(sql, param_list)
+    psycopg2.extras.execute_batch(cur, sql, param_list, page_size=500)
