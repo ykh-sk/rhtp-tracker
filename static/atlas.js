@@ -308,7 +308,7 @@ async function ensureFacilitiesLoaded() {
 }
 
 // Re-populates the hospital layer from the already-loaded marker set — no re-fetch — whenever the
-// parent-operator dropdown, state, layer toggle or PrimeFocus Fit filter changes what should be visible.
+// parent-operator dropdown, state, layer toggle or condition filter changes what should be visible.
 // With a Fit condition chosen (signed-in only), the map shows exactly those hospitals as individual dots
 // (no clusters, no system dots) and the same hospitals are listed under the map.
 let hsFitLayer = null;
