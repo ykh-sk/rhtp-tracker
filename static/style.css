@@ -628,6 +628,8 @@ nav.tabs a.active {
   gap: 10px;
   margin-bottom: 16px;
 }
+/* display:flex above would otherwise override the hidden attribute (the sign-in-only PrimeFocus Fit row) */
+.hs-toggle-row[hidden] { display: none; }
 
 .hs-company-filter-wrap {
   display: inline-flex;
