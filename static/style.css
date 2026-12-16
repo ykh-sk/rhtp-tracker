@@ -2116,3 +2116,9 @@ body.atlas { --accent: #4a4fb0; --accent-soft: #eaeaf7; --radar-green: #2e6e5e; 
 #hs-fit-list[hidden], #hs-list[hidden], #hs-legend[hidden], #hs-bd-strip[hidden] { display: none; }
 .hs-fit-row-item { cursor: pointer; }
 .hs-fit-row-item:hover { background: var(--surface-2); }
+.hs-fit-modal { max-width: 1040px; }
+.hs-fit-modal .bd-table-wrap { max-height: 62vh; }
+.hs-fit-modal .bd-table { font-size: 13.5px; }
+#hs-fit-open[hidden] { display: none; }
+/* above Leaflet, whose panes and controls go up to z-index 1000 */
+#hs-fit-overlay { z-index: 2000; }

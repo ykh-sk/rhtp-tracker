@@ -352,7 +352,11 @@ function applyFacilityFilter() {
   }
 }
 
-// The hospitals currently on the map in Fit mode, as a table; clicking a row zooms to its dot.
+// The hospitals currently on the map in Fit mode, as a table: under the map and in a popup window.
+// Clicking a row (in either place) zooms to that hospital's dot.
+let hsFitMarkers = [];
+let hsFitPopupWanted = false; // set when the user picks a condition; the popup opens once the list is ready
+
 function renderFitList(markers) {
   const el = document.getElementById(FIT_LIST_ID);
   const cards = document.getElementById("hs-list");
@@ -361,15 +365,18 @@ function renderFitList(markers) {
   if (cards) cards.hidden = !!markers;
   // The system counts and system-dot legend describe layers that are off in Fit mode.
   ["hs-bd-strip", "hs-legend"].forEach(id => { const n = document.getElementById(id); if (n) n.hidden = !!markers; });
-  if (!markers) { el.innerHTML = ""; return; }
+  const openBtn = document.getElementById("hs-fit-open");
+  if (openBtn) openBtn.hidden = !markers;
+  hsFitMarkers = markers || [];
+  if (!markers) { el.innerHTML = ""; closeFitPopup(); return; }
   const key = FIT_FILTER.condition;
   const label = (TG_PROGRAMS.find(([k]) => k === key) || [key, key])[1];
   const rows = markers
     .map(m => ({ m, h: FIT_BY_CCN[m.ccn] }))
     .filter(r => r.h)
     .sort((a, b) => a.h.state.localeCompare(b.h.state) || a.h.name.localeCompare(b.h.name));
-  el.innerHTML = `
-    <p><strong>${rows.length.toLocaleString()} ${rows.length === 1 ? "hospital" : "hospitals"}</strong> · ${esc(label)} <span class="bd-sub">Click a row to show it on the map.</span></p>
+  const count = `${rows.length.toLocaleString()} ${rows.length === 1 ? "hospital" : "hospitals"}`;
+  const table = `
     <div class="bd-table-wrap"><table class="bd-table">
       <thead><tr><th>#</th><th>Hospital</th><th>City</th><th>State</th><th>System</th><th>Beds</th><th>${esc(label)} evidence</th></tr></thead>
       <tbody>${rows.map((r, i) => `
@@ -384,14 +391,42 @@ function renderFitList(markers) {
         </tr>`).join("")}
       </tbody>
     </table></div>`;
-  el.onclick = e => {
-    const tr = e.target.closest("tr[data-ccn]");
-    const hit = tr && markers.find(m => m.ccn === tr.dataset.ccn);
-    if (!hit) return;
-    hsMap.setView(hit.getLatLng(), 10);
-    hit.openPopup();
-    document.getElementById("hs-map").scrollIntoView({ behavior: "smooth", block: "center" });
-  };
+  el.innerHTML = `<p><strong>${count}</strong> · ${esc(label)} <span class="bd-sub">Click a row to show it on the map.</span></p>${table}`;
+  document.getElementById("hs-fit-title").textContent = `${label} · ${count}`;
+  document.getElementById("hs-fit-modal-body").innerHTML = table;
+  if (hsFitPopupWanted) { hsFitPopupWanted = false; openFitPopup(); }
+}
+
+function openFitPopup() {
+  document.getElementById("hs-fit-overlay").hidden = false;
+  document.getElementById("hs-fit-close").focus();
+}
+
+function closeFitPopup() {
+  const o = document.getElementById("hs-fit-overlay");
+  if (o) o.hidden = true;
+}
+
+function showFitHospital(e) {
+  const tr = e.target.closest("tr[data-ccn]");
+  const hit = tr && hsFitMarkers.find(m => m.ccn === tr.dataset.ccn);
+  if (!hit) return;
+  closeFitPopup();
+  hsMap.setView(hit.getLatLng(), 10);
+  hit.openPopup();
+  document.getElementById("hs-map").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+function wireFitList() {
+  document.getElementById(FIT_LIST_ID).addEventListener("click", showFitHospital);
+  document.getElementById("hs-fit-modal-body").addEventListener("click", showFitHospital);
+  document.getElementById("hs-fit-open").addEventListener("click", openFitPopup);
+  document.getElementById("hs-fit-close").addEventListener("click", closeFitPopup);
+  document.getElementById("hs-fit-overlay").addEventListener("click", e => { if (e.target.id === "hs-fit-overlay") closeFitPopup(); });
+  window.addEventListener("keydown", e => { if (e.key === "Escape") closeFitPopup(); });
+  // Picking a condition or evidence level opens the list right away (these run before the filter redraws).
+  ["hs-fit-condition", "hs-fit-basis"].forEach(id => document.getElementById(id).addEventListener("change",
+    () => { hsFitPopupWanted = true; }, { capture: true }));
 }
 
 function updateFacilityVisibility() {
@@ -579,6 +614,7 @@ async function bootAtlas() {
   });
   window.addEventListener("keydown", e => { if (e.key === "Escape") closeCompareModal(); });
 
+  wireFitList(); // before wireHsBdControls, so its "open the popup" flag is set before the redraw
   wireHsBdControls();
   // Deep link from the Radar's state pages: /atlas?state=West%20Virginia opens already filtered to that state.
   const wantedState = new URLSearchParams(location.search).get("state");

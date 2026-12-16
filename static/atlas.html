@@ -103,6 +103,7 @@
         <span class="hs-legend-title"><strong>PrimeFocus Fit</strong></span>
         <label class="hs-select-wrap"><span class="hs-legend-title">Condition</span><select id="hs-fit-condition"></select></label>
         <label class="hs-select-wrap"><span class="hs-legend-title">Evidence</span><select id="hs-fit-basis"></select></label>
+        <button type="button" id="hs-fit-open" class="hs-compare-btn" hidden>Open list ⤢</button>
         <span id="hs-fit-note" class="ls-sub"></span>
       </div>
       <div class="hs-bd-strip" id="hs-bd-strip"></div>
@@ -142,6 +143,14 @@
     </footer>
   </div>
 
+  <div class="modal-overlay" id="hs-fit-overlay" hidden>
+    <div class="modal modal-wide hs-fit-modal" role="dialog" aria-modal="true" aria-labelledby="hs-fit-title">
+      <button type="button" class="modal-close" id="hs-fit-close" aria-label="Close">&times;</button>
+      <h2 id="hs-fit-title"></h2>
+      <p class="modal-caption">Click a hospital to see it on the map. Only hand-checked hospitals can appear here.</p>
+      <div id="hs-fit-modal-body"></div>
+    </div>
+  </div>
   <div class="modal-overlay" id="hs-compare-overlay" hidden>
     <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="hs-compare-title">
       <button type="button" class="modal-close" id="hs-compare-close" aria-label="Close">&times;</button>
