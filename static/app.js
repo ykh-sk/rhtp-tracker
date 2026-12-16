@@ -98,9 +98,11 @@ async function boot() {
 
   document.getElementById("stamp").textContent = `${STATES.length} states · FY26`;
 
+  // Latest of: an award figure's verification date, or any state's newest changelog entry (timeline-only
+  // updates don't touch the award rows).
   const maxVerified = STATES.reduce((max, s) => {
-    const v = (s.current_award || {}).verified_at;
-    return v && v > max ? v : max;
+    const dates = [(s.current_award || {}).verified_at, ...(s.changelog || []).map(c => c.changed_at)];
+    return dates.reduce((m, v) => (v && v > m ? v : m), max);
   }, "");
   document.getElementById("last-updated").textContent = maxVerified ? `Updated ${fmtDate(maxVerified)}` : "";
   document.getElementById("last-updated").hidden = !maxVerified;
