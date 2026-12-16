@@ -302,21 +302,49 @@ async function ensureFacilitiesLoaded() {
   hsFacilitiesLoaded = true;
   hsFacilitiesLoading = false;
   applyFacilityFilter();
-  updateHsStatus(hsShowFacilities ? loadedFacilitiesMessage() : offFacilitiesMessage());
+  if (!fitActive()) updateHsStatus(hsShowFacilities ? loadedFacilitiesMessage() : offFacilitiesMessage());
   if (!document.getElementById("hs-compare-overlay").hidden) renderCompareModalBody(); // fill in live columns if the modal was opened before the fetch finished
   if (hsView === "landscape") renderLandscape(); // the Landscape counts come from the same fetch
 }
 
-// Re-populates the cluster group from the already-loaded marker set — no
-// re-fetch — whenever the parent-operator dropdown or the layer toggle
-// changes which subset should be visible.
+// Re-populates the hospital layer from the already-loaded marker set — no re-fetch — whenever the
+// parent-operator dropdown, state, layer toggle or PrimeFocus Fit filter changes what should be visible.
+// With a Fit condition chosen (signed-in only), the map shows exactly those hospitals as individual dots
+// (no clusters, no system dots) and the same hospitals are listed under the map.
+let hsFitLayer = null;
+const FIT_LIST_ID = "hs-fit-list";
+
+function fitActive() {
+  return typeof FIT_FILTER !== "undefined" && FIT_FILTER.condition !== "all";
+}
+
 function applyFacilityFilter() {
-  if (!hsFacilityLayer || !hsFacilitiesLoaded) return;
+  if (!hsMap || !hsFacilityLayer) return;
+  const fit = fitActive();
+  if (!hsFitLayer) hsFitLayer = L.layerGroup();
+  hsFitLayer.clearLayers();
+  if (!fit) {
+    if (hsMap.hasLayer(hsFitLayer)) hsMap.removeLayer(hsFitLayer);
+    if (!hsMap.hasLayer(hsOperatorLayer)) hsOperatorLayer.addTo(hsMap);
+    renderFitList(null);
+  }
+  if (!hsFacilitiesLoaded) return;
   hsFacilityLayer.clearLayers();
   const filtered = hsAllFacilityMarkers.filter(m =>
     (hsCompanyFilter === "all" || m.companyKey === hsCompanyFilter) &&
     (hsFilters.state === "all" || m.stateName === hsFilters.state) &&
     (typeof fitMatches !== "function" || fitMatches(m.ccn)));
+  if (fit) {
+    if (hsMap.hasLayer(hsOperatorLayer)) hsMap.removeLayer(hsOperatorLayer);
+    if (hsMap.hasLayer(hsFacilityLayer)) hsMap.removeLayer(hsFacilityLayer);
+    filtered.forEach(m => m.addTo(hsFitLayer));
+    if (!hsMap.hasLayer(hsFitLayer)) hsFitLayer.addTo(hsMap);
+    renderFitList(filtered);
+    updateHsStatus(`Filtered: ${filtered.length.toLocaleString()} ${filtered.length === 1 ? "hospital" : "hospitals"} on the map, listed below.`);
+    return;
+  }
+  if (!hsShowFacilities) return;
+  if (!hsMap.hasLayer(hsFacilityLayer)) hsFacilityLayer.addTo(hsMap);
   if (typeof hsFacilityLayer.addLayers === "function") {
     hsFacilityLayer.addLayers(filtered); // markercluster's bulk-add — much faster than adding one at a time
   } else {
@@ -324,13 +352,57 @@ function applyFacilityFilter() {
   }
 }
 
+// The hospitals currently on the map in Fit mode, as a table; clicking a row zooms to its dot.
+function renderFitList(markers) {
+  const el = document.getElementById(FIT_LIST_ID);
+  const cards = document.getElementById("hs-list");
+  if (!el) return;
+  el.hidden = !markers;
+  if (cards) cards.hidden = !!markers;
+  // The system counts and system-dot legend describe layers that are off in Fit mode.
+  ["hs-bd-strip", "hs-legend"].forEach(id => { const n = document.getElementById(id); if (n) n.hidden = !!markers; });
+  if (!markers) { el.innerHTML = ""; return; }
+  const key = FIT_FILTER.condition;
+  const label = (TG_PROGRAMS.find(([k]) => k === key) || [key, key])[1];
+  const rows = markers
+    .map(m => ({ m, h: FIT_BY_CCN[m.ccn] }))
+    .filter(r => r.h)
+    .sort((a, b) => a.h.state.localeCompare(b.h.state) || a.h.name.localeCompare(b.h.name));
+  el.innerHTML = `
+    <p><strong>${rows.length.toLocaleString()} ${rows.length === 1 ? "hospital" : "hospitals"}</strong> · ${esc(label)} <span class="bd-sub">Click a row to show it on the map.</span></p>
+    <div class="bd-table-wrap"><table class="bd-table">
+      <thead><tr><th>#</th><th>Hospital</th><th>City</th><th>State</th><th>System</th><th>Beds</th><th>${esc(label)} evidence</th></tr></thead>
+      <tbody>${rows.map((r, i) => `
+        <tr data-ccn="${esc(r.h.ccn)}" class="hs-fit-row-item">
+          <td>${i + 1}</td>
+          <td><strong>${esc(r.h.name)}</strong></td>
+          <td>${esc(r.h.city || "")}</td>
+          <td>${esc(r.h.state)}</td>
+          <td>${esc(r.h.system || "—")}</td>
+          <td>${r.h.beds == null ? "—" : r.h.beds.toLocaleString()}</td>
+          <td>${esc(TG_EVIDENCE[r.h[key]] || "")}</td>
+        </tr>`).join("")}
+      </tbody>
+    </table></div>`;
+  el.onclick = e => {
+    const tr = e.target.closest("tr[data-ccn]");
+    const hit = tr && markers.find(m => m.ccn === tr.dataset.ccn);
+    if (!hit) return;
+    hsMap.setView(hit.getLatLng(), 10);
+    hit.openPopup();
+    document.getElementById("hs-map").scrollIntoView({ behavior: "smooth", block: "center" });
+  };
+}
+
 function updateFacilityVisibility() {
   if (!hsMap || !hsFacilityLayer) return;
-  if (hsShowFacilities) {
-    if (!hsMap.hasLayer(hsFacilityLayer)) hsFacilityLayer.addTo(hsMap);
-    if (hsFacilitiesLoaded) { applyFacilityFilter(); updateHsStatus(loadedFacilitiesMessage()); }
-    else if (!hsFacilitiesLoading) ensureFacilitiesLoaded();
+  if (hsShowFacilities || fitActive()) {
+    if (hsFacilitiesLoaded) {
+      applyFacilityFilter();
+      if (!fitActive()) updateHsStatus(loadedFacilitiesMessage());
+    } else if (!hsFacilitiesLoading) ensureFacilitiesLoaded();
   } else {
+    if (hsFitLayer && hsMap.hasLayer(hsFitLayer)) applyFacilityFilter(); // leaving Fit mode with the hospital layer off
     if (hsMap.hasLayer(hsFacilityLayer)) hsMap.removeLayer(hsFacilityLayer);
     updateHsStatus(offFacilitiesMessage());
   }

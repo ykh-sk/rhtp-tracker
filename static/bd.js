@@ -700,7 +700,8 @@ function fitSync() {
       ? `Evidence exists only for ${checked.length} hand-checked non-profit hospitals (of ${BD_TARGETS.length.toLocaleString()}). A hospital missing here is unchecked, not "none".`
       : "";
   }
-  if (typeof applyFacilityFilter === "function") applyFacilityFilter();
+  // Re-draws the layers, the list under the map and the status line (also restores them on "All hospitals").
+  if (typeof updateFacilityVisibility === "function") updateFacilityVisibility();
 }
 const tgFilters = { segment: "A", state: "all", type: "all", check: "all", program: "all", q: "" };
 let tgLimit = 200;
