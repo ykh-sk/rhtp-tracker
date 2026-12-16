@@ -12,3 +12,5 @@ app/bd_initial_data.py
 app/bd_targets.json
 # Private BD data layers (JAMI competitor customers, Annie's target list + contacts) — loaded by seed.py
 app/bd_layers.json
+# Signed-in-only Excel download (served from the DB; loaded by seed.py)
+app/bd_atlas.xlsx

@@ -321,6 +321,12 @@ CREATE TABLE IF NOT EXISTS bd_login_failures (
     ip TEXT NOT NULL,
     at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS bd_files (
+    name TEXT PRIMARY KEY,
+    content BYTEA NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 """
 
 

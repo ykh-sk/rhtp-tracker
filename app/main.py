@@ -7,7 +7,7 @@ import re
 import time
 from pathlib import Path
 
-from flask import Flask, jsonify, request
+from flask import Flask, Response, jsonify, request
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 from ahrq_crosswalk_data import AHRQ_MERGED
@@ -514,6 +514,24 @@ def bd_hospitals_list():
     rows = rows_to_dicts(query(conn, "SELECT * FROM bd_target_hospitals ORDER BY state, name"))
     conn.close()
     return _bd_json(rows)
+
+
+@app.route("/api/bd/download/health-systems-atlas.xlsx")
+@bd_required
+def bd_atlas_download():
+    conn = get_connection()
+    rows = query(conn, "SELECT content FROM bd_files WHERE name = %(n)s", {"n": "health-systems-atlas.xlsx"})
+    conn.close()
+    if not rows:
+        return _bd_json({"error": "The file has not been loaded yet."}, 404)
+    return Response(
+        bytes(rows[0]["content"]),
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": 'attachment; filename="health-systems-atlas.xlsx"',
+            "Cache-Control": "private, no-store",
+        },
+    )
 
 
 @app.route("/api/bd/state_notes")

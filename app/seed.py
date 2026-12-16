@@ -27,6 +27,8 @@ except ImportError:
 
 BD_TARGETS_PATH = Path(__file__).resolve().parent / "bd_targets.json"  # private, gitignored — see db.py
 BD_LAYERS_PATH = Path(__file__).resolve().parent / "bd_layers.json"  # private, gitignored — see db.py
+BD_ATLAS_XLSX_PATH = Path(__file__).parent / "bd_atlas.xlsx"
+BD_ATLAS_XLSX_NAME = "health-systems-atlas.xlsx"
 CMS_HOSPITALS_PATH = Path(__file__).resolve().parent / "data" / "cms_hospitals.json"
 CMS_DATASET_MODIFIED = "2026-07-22"  # data.cms.gov's own stated "modified" date for this dataset
 CMS_GEOCODED_AT = "2026-09-21"  # when this project last fetched + geocoded it
@@ -240,6 +242,18 @@ def seed():
         print(f"Loaded private BD layers: {summary}.")
     else:
         print("No app/bd_layers.json here: bd_layers left as it is.")
+
+    # Signed-in-only Excel download. It lives in the DB because this repo is public.
+    if BD_ATLAS_XLSX_PATH.exists():
+        execute(
+            conn,
+            """INSERT INTO bd_files (name, content) VALUES (%(n)s, %(c)s)
+               ON CONFLICT (name) DO UPDATE SET content = EXCLUDED.content, updated_at = now()""",
+            {"n": BD_ATLAS_XLSX_NAME, "c": BD_ATLAS_XLSX_PATH.read_bytes()},
+        )
+        print("Loaded the private Excel download.")
+    else:
+        print("No app/bd_atlas.xlsx here: the Excel download is left as it is.")
 
     conn.commit()
     conn.close()

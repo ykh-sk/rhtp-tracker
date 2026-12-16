@@ -687,6 +687,8 @@ function fitSync() {
   const row = document.getElementById("hs-fit-row");
   if (!row) return;
   row.hidden = !BD_AUTH.authed;
+  const dl = document.getElementById("hs-download-li");
+  if (dl) dl.hidden = !BD_AUTH.authed;
   if (!BD_AUTH.authed) { FIT_FILTER.condition = "all"; FIT_FILTER.basis = "any"; FIT_BY_CCN = {}; }
   else { FIT_BY_CCN = {}; BD_TARGETS.forEach(h => { FIT_BY_CCN[h.ccn] = h; }); }
   const checked = BD_TARGETS.filter(h => h.verified);
